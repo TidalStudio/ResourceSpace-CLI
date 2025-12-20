@@ -3,6 +3,7 @@
 import click
 
 from resourcespace_cli import __version__
+from resourcespace_cli.commands.config import config
 
 
 @click.group()
@@ -13,6 +14,10 @@ def main(ctx: click.Context, json_output: bool) -> None:
     """ResourceSpace CLI - Manage your ResourceSpace digital asset management system."""
     ctx.ensure_object(dict)
     ctx.obj["json_output"] = json_output
+
+
+# Register command groups
+main.add_command(config)
 
 
 if __name__ == "__main__":
