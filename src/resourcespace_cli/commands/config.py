@@ -18,8 +18,7 @@ from resourcespace_cli.config import (
     set_config_value,
 )
 from resourcespace_cli.exceptions import ConfigurationError
-
-console = Console()
+from resourcespace_cli.output import get_console, print_error
 
 
 @click.group()
@@ -60,13 +59,11 @@ def config_set(ctx: click.Context, key: str, value: str) -> None:
                 )
             )
         else:
+            console = get_console(ctx)
             console.print(f"[green]Successfully set[/green] [bold]{resolved_key}[/bold]")
 
     except ConfigurationError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]Error:[/red] {e}")
+        print_error(ctx, str(e))
         ctx.exit(1)
 
 
@@ -108,6 +105,7 @@ def config_get(ctx: click.Context, key: str | None, show_values: bool) -> None:
                     )
                 )
             else:
+                console = get_console(ctx)
                 if value is None:
                     console.print(f"[yellow]{resolved_key}[/yellow]: [dim]not set[/dim]")
                 else:
@@ -129,7 +127,8 @@ def config_get(ctx: click.Context, key: str | None, show_values: bool) -> None:
                 }
                 click.echo(json.dumps(output, indent=2))
             else:
-                _print_config_table(config_dict, env_path, show_values)
+                console = get_console(ctx)
+                _print_config_table(console, config_dict, env_path, show_values)
 
                 if not config_obj.is_complete():
                     console.print()
@@ -139,10 +138,7 @@ def config_get(ctx: click.Context, key: str | None, show_values: bool) -> None:
                     )
 
     except ConfigurationError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]Error:[/red] {e}")
+        print_error(ctx, str(e))
         ctx.exit(1)
 
 
@@ -171,19 +167,7 @@ def config_clear(
     json_output: bool = ctx.obj.get("json_output", False)
 
     if not key and not clear_all:
-        if json_output:
-            click.echo(
-                json.dumps(
-                    {
-                        "status": "error",
-                        "message": "Specify a KEY to clear, or use --all to clear all values",
-                    }
-                )
-            )
-        else:
-            console.print(
-                "[red]Error:[/red] Specify a KEY to clear, or use --all to clear all values"
-            )
+        print_error(ctx, "Specify a KEY to clear, or use --all to clear all values")
         ctx.exit(1)
         return
 
@@ -191,6 +175,8 @@ def config_clear(
         resolved_key: str | None = None
         if key:
             resolved_key = resolve_key_alias(key)
+
+        console = get_console(ctx)
 
         # Confirmation prompt (skip in JSON mode or if --yes)
         if not json_output and not yes:
@@ -223,10 +209,7 @@ def config_clear(
                 console.print("[dim]No configuration values were set.[/dim]")
 
     except ConfigurationError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]Error:[/red] {e}")
+        print_error(ctx, str(e))
         ctx.exit(1)
 
 
@@ -255,6 +238,7 @@ def _mask_value(key: str, value: str, show: bool) -> str:
 
 
 def _print_config_table(
+    console: Console,
     config_dict: dict[str, str | None],
     env_path: Path,
     show_values: bool,
@@ -262,6 +246,7 @@ def _print_config_table(
     """Print configuration as a Rich table.
 
     Args:
+        console: Rich Console instance.
         config_dict: Dictionary of configuration key-value pairs.
         env_path: Path to the .env file.
         show_values: Whether to show unmasked values.

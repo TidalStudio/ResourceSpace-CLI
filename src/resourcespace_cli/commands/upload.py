@@ -25,8 +25,7 @@ from resourcespace_cli.api.upload import (
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
 from resourcespace_cli.exceptions import APIError, ConfigurationError, UploadError
-
-console = Console()
+from resourcespace_cli.output import get_console, print_error
 
 
 def _parse_field(field_str: str) -> tuple[str, str]:
@@ -200,19 +199,20 @@ def upload(
         try:
             parsed_fields.append(_parse_field(field_str))
         except click.BadParameter as e:
-            _handle_error(ctx, json_output, str(e))
+            print_error(ctx, str(e))
             return
 
     # Expand file arguments
     file_paths = _expand_files(files, use_stdin)
 
     if not file_paths:
-        _handle_error(
+        print_error(
             ctx,
-            json_output,
             "No files specified. Provide file paths, glob patterns, or use --stdin.",
         )
         return
+
+    console = get_console(ctx)
 
     try:
         config = load_config()
@@ -238,6 +238,7 @@ def upload(
             else:
                 # Batch upload
                 _upload_batch(
+                    console,
                     client,
                     file_paths,
                     resource_type,
@@ -247,14 +248,18 @@ def upload(
                 )
 
     except ConfigurationError as e:
-        _handle_error(ctx, json_output, str(e), error_type="Configuration")
+        print_error(ctx, str(e), "Configuration Error")
+        ctx.exit(1)
     except APIError as e:
-        _handle_error(ctx, json_output, str(e), error_type="API")
+        print_error(ctx, str(e), "API Error")
+        ctx.exit(1)
     except UploadError as e:
-        _handle_error(ctx, json_output, str(e), error_type="Upload")
+        print_error(ctx, str(e), "Upload Error")
+        ctx.exit(1)
 
 
 def _upload_batch(
+    console: Console,
     client: ResourceSpaceClient,
     file_paths: list[Path],
     resource_type: int,
@@ -265,6 +270,7 @@ def _upload_batch(
     """Upload multiple files with progress display.
 
     Args:
+        console: Rich Console instance.
         client: ResourceSpace API client.
         file_paths: List of file paths to upload.
         resource_type: Resource type ID.
@@ -322,17 +328,3 @@ def _upload_batch(
             console.print(f"[red]Failed:[/red] {len(failed)} file(s)")
             for err in failed:
                 console.print(f"  [dim]{err['file']}: {err['error']}[/dim]")
-
-
-def _handle_error(
-    ctx: click.Context,
-    json_output: bool,
-    message: str,
-    error_type: str = "Error",
-) -> None:
-    """Handle and display an error."""
-    if json_output:
-        click.echo(json.dumps({"status": "error", "message": message}))
-    else:
-        console.print(f"[red]{error_type}:[/red] {message}")
-    ctx.exit(1)

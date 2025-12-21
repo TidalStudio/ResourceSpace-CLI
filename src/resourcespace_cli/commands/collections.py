@@ -12,8 +12,7 @@ from rich.table import Table
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
 from resourcespace_cli.exceptions import APIError, ConfigurationError
-
-console = Console()
+from resourcespace_cli.output import get_console, print_error
 
 
 @click.group()
@@ -53,26 +52,22 @@ def collections_list(ctx: click.Context) -> None:
                 )
             )
         else:
-            _print_collections_table(collections_data)
+            console = get_console(ctx)
+            _print_collections_table(console, collections_data)
 
     except ConfigurationError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]Error:[/red] {e}")
+        print_error(ctx, str(e))
         ctx.exit(1)
     except APIError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]API Error:[/red] {e}")
+        print_error(ctx, str(e), "API Error")
         ctx.exit(1)
 
 
-def _print_collections_table(collections_data: list[dict[str, Any]]) -> None:
+def _print_collections_table(console: Console, collections_data: list[dict[str, Any]]) -> None:
     """Print collections as a Rich table.
 
     Args:
+        console: Rich Console instance.
         collections_data: List of collection dictionaries from the API.
     """
     if not collections_data:

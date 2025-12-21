@@ -13,8 +13,7 @@ from resourcespace_cli.api.types import get_resource_types
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
 from resourcespace_cli.exceptions import APIError, ConfigurationError
-
-console = Console()
+from resourcespace_cli.output import get_console, print_error
 
 
 @click.group()
@@ -54,26 +53,22 @@ def types_list(ctx: click.Context) -> None:
                 )
             )
         else:
-            _print_types_table(types_data)
+            console = get_console(ctx)
+            _print_types_table(console, types_data)
 
     except ConfigurationError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]Error:[/red] {e}")
+        print_error(ctx, str(e))
         ctx.exit(1)
     except APIError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]API Error:[/red] {e}")
+        print_error(ctx, str(e), "API Error")
         ctx.exit(1)
 
 
-def _print_types_table(types_data: list[dict[str, Any]]) -> None:
+def _print_types_table(console: Console, types_data: list[dict[str, Any]]) -> None:
     """Print resource types as a Rich table.
 
     Args:
+        console: Rich Console instance.
         types_data: List of resource type dictionaries from the API.
     """
     if not types_data:

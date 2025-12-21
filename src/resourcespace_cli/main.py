@@ -15,11 +15,13 @@ from resourcespace_cli.commands.upload import upload
 @click.group()
 @click.version_option(version=__version__, prog_name="resourcespace-cli")
 @click.option("--json", "json_output", is_flag=True, help="Output results as JSON")
+@click.option("--no-color", "no_color", is_flag=True, help="Disable colored output")
 @click.pass_context
-def main(ctx: click.Context, json_output: bool) -> None:
+def main(ctx: click.Context, json_output: bool, no_color: bool) -> None:
     """ResourceSpace CLI - Manage your ResourceSpace digital asset management system."""
     ctx.ensure_object(dict)
     ctx.obj["json_output"] = json_output
+    ctx.obj["no_color"] = no_color
 
 
 # Register command groups

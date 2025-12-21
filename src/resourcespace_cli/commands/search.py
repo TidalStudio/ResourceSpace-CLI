@@ -6,15 +6,13 @@ import json
 from typing import Any
 
 import click
-from rich.console import Console
 from rich.table import Table
 
 from resourcespace_cli.api.search import do_search
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
 from resourcespace_cli.exceptions import APIError, ConfigurationError
-
-console = Console()
+from resourcespace_cli.output import get_console, print_error
 
 
 @click.command()
@@ -98,23 +96,18 @@ def search(
                 )
             )
         else:
-            _print_search_results(results, query, page, limit)
+            _print_search_results(ctx, results, query, page, limit)
 
     except ConfigurationError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]Error:[/red] {e}")
+        print_error(ctx, str(e))
         ctx.exit(1)
     except APIError as e:
-        if json_output:
-            click.echo(json.dumps({"status": "error", "message": str(e)}))
-        else:
-            console.print(f"[red]API Error:[/red] {e}")
+        print_error(ctx, str(e), "API Error")
         ctx.exit(1)
 
 
 def _print_search_results(
+    ctx: click.Context,
     results: list[dict[str, Any]],
     query: str,
     page: int,
@@ -123,11 +116,14 @@ def _print_search_results(
     """Print search results as a Rich table.
 
     Args:
+        ctx: Click context.
         results: List of resource dictionaries from the API.
         query: The search query that was used.
         page: Current page number.
         limit: Results per page.
     """
+    console = get_console(ctx)
+
     if not results:
         console.print(f"[dim]No results found for '{query}'.[/dim]")
         return

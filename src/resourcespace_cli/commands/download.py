@@ -24,14 +24,13 @@ from resourcespace_cli.api.search import do_search
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
 from resourcespace_cli.exceptions import APIError, ConfigurationError, DownloadError
+from resourcespace_cli.output import get_console, print_error
 from resourcespace_cli.utils.files import (
     ensure_output_directory,
     extract_filename_from_url,
     resolve_filename_conflict,
     sanitize_filename,
 )
-
-console = Console()
 
 
 @click.command()
@@ -85,28 +84,18 @@ def download(
 
     # Validate arguments
     if resource_id is None and search_query is None:
-        _handle_error(
-            ctx,
-            json_output,
-            "Either RESOURCE_ID or --search is required.",
-        )
+        print_error(ctx, "Either RESOURCE_ID or --search is required.")
         return
 
     if resource_id is not None and search_query is not None:
-        _handle_error(
-            ctx,
-            json_output,
-            "Cannot use both RESOURCE_ID and --search together.",
-        )
+        print_error(ctx, "Cannot use both RESOURCE_ID and --search together.")
         return
 
     if stdout and search_query is not None:
-        _handle_error(
-            ctx,
-            json_output,
-            "--stdout can only be used with single resource download.",
-        )
+        print_error(ctx, "--stdout can only be used with single resource download.")
         return
+
+    console = get_console(ctx)
 
     try:
         config = load_config()
@@ -115,22 +104,26 @@ def download(
             if resource_id is not None:
                 # Single resource download
                 _download_single(
-                    client, resource_id, output_dir, stdout, json_output
+                    console, client, resource_id, output_dir, stdout, json_output
                 )
             else:
                 # Batch download via search
                 assert search_query is not None  # Type narrowing
-                _download_batch(client, search_query, output_dir, json_output)
+                _download_batch(console, client, search_query, output_dir, json_output)
 
     except ConfigurationError as e:
-        _handle_error(ctx, json_output, str(e), error_type="Configuration")
+        print_error(ctx, str(e), "Configuration Error")
+        ctx.exit(1)
     except APIError as e:
-        _handle_error(ctx, json_output, str(e), error_type="API")
+        print_error(ctx, str(e), "API Error")
+        ctx.exit(1)
     except DownloadError as e:
-        _handle_error(ctx, json_output, str(e), error_type="Download")
+        print_error(ctx, str(e), "Download Error")
+        ctx.exit(1)
 
 
 def _download_single(
+    console: Console,
     client: ResourceSpaceClient,
     resource_id: int,
     output_dir: Path,
@@ -154,7 +147,7 @@ def _download_single(
         # Download to file
         ensure_output_directory(output_dir)
         filepath = resolve_filename_conflict(output_dir, filename, resource_id)
-        _download_with_progress(client, download_url, filepath, json_output)
+        _download_with_progress(console, client, download_url, filepath, json_output)
 
         if json_output:
             click.echo(
@@ -172,6 +165,7 @@ def _download_single(
 
 
 def _download_batch(
+    console: Console,
     client: ResourceSpaceClient,
     search_query: str,
     output_dir: Path,
@@ -279,6 +273,7 @@ def _get_filename(
 
 
 def _download_with_progress(
+    console: Console,
     client: ResourceSpaceClient,
     url: str,
     filepath: Path,
@@ -315,17 +310,3 @@ def _stream_to_stdout(client: ResourceSpaceClient, url: str) -> None:
     """Stream file contents to stdout."""
     for chunk, _ in client.download_stream(url):
         sys.stdout.buffer.write(chunk)
-
-
-def _handle_error(
-    ctx: click.Context,
-    json_output: bool,
-    message: str,
-    error_type: str = "Error",
-) -> None:
-    """Handle and display an error."""
-    if json_output:
-        click.echo(json.dumps({"status": "error", "message": message}))
-    else:
-        console.print(f"[red]{error_type}:[/red] {message}")
-    ctx.exit(1)

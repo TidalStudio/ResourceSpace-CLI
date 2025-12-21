@@ -21,8 +21,7 @@ from resourcespace_cli.api.resources import (
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
 from resourcespace_cli.exceptions import APIError, ConfigurationError
-
-console = Console()
+from resourcespace_cli.output import get_console, print_error
 
 
 @click.command()
@@ -49,9 +48,7 @@ def info(ctx: click.Context, resource_id: int) -> None:
             resource_data = get_resource_data(client, resource_id)
 
             if not resource_data:
-                _handle_error(
-                    ctx, json_output, f"Resource {resource_id} not found"
-                )
+                print_error(ctx, f"Resource {resource_id} not found")
                 return
 
             # Fetch field data for full metadata
@@ -95,7 +92,9 @@ def info(ctx: click.Context, resource_id: int) -> None:
                 preview_url,
             )
         else:
+            console = get_console(ctx)
             _print_resource_info(
+                console,
                 resource_id,
                 resource_data,
                 field_data,
@@ -106,9 +105,11 @@ def info(ctx: click.Context, resource_id: int) -> None:
             )
 
     except ConfigurationError as e:
-        _handle_error(ctx, json_output, str(e), error_type="Configuration")
+        print_error(ctx, str(e), "Configuration Error")
+        ctx.exit(1)
     except APIError as e:
-        _handle_error(ctx, json_output, str(e), error_type="API")
+        print_error(ctx, str(e), "API Error")
+        ctx.exit(1)
 
 
 def _output_json(
@@ -137,6 +138,7 @@ def _output_json(
 
 
 def _print_resource_info(
+    console: Console,
     resource_id: int,
     resource_data: dict[str, Any],
     field_data: list[dict[str, Any]],
@@ -152,29 +154,29 @@ def _print_resource_info(
     )
 
     # Basic Information section
-    _print_basic_info(resource_data)
+    _print_basic_info(console, resource_data)
 
     # Preview URL section
-    _print_preview_url(preview_url)
+    _print_preview_url(console, preview_url)
 
     # Metadata Fields table
-    _print_metadata_table(field_data)
+    _print_metadata_table(console, field_data)
 
     # Available Sizes table
-    _print_sizes_table(sizes)
+    _print_sizes_table(console, sizes)
 
     # Alternative Files table (if any)
     if alternatives:
-        _print_alternatives_table(alternatives)
+        _print_alternatives_table(console, alternatives)
 
     # Collections table (if any)
     if collections:
-        _print_collections_table(collections)
+        _print_collections_table(console, collections)
 
     console.print()
 
 
-def _print_basic_info(resource_data: dict[str, Any]) -> None:
+def _print_basic_info(console: Console, resource_data: dict[str, Any]) -> None:
     """Print basic resource information."""
     console.print()
     console.print("[bold]Basic Information[/bold]")
@@ -205,7 +207,7 @@ def _print_basic_info(resource_data: dict[str, Any]) -> None:
         console.print(f"  File Size:   {file_size_str}")
 
 
-def _print_preview_url(preview_url: str) -> None:
+def _print_preview_url(console: Console, preview_url: str) -> None:
     """Print preview URL section."""
     console.print()
     console.print("[bold]Preview URL[/bold]")
@@ -216,7 +218,7 @@ def _print_preview_url(preview_url: str) -> None:
         console.print("  [dim]No preview available[/dim]")
 
 
-def _print_metadata_table(field_data: list[dict[str, Any]]) -> None:
+def _print_metadata_table(console: Console, field_data: list[dict[str, Any]]) -> None:
     """Print metadata fields as a table."""
     console.print()
     console.print("[bold]Metadata Fields[/bold]")
@@ -245,7 +247,7 @@ def _print_metadata_table(field_data: list[dict[str, Any]]) -> None:
     console.print(table)
 
 
-def _print_sizes_table(sizes: list[dict[str, Any]]) -> None:
+def _print_sizes_table(console: Console, sizes: list[dict[str, Any]]) -> None:
     """Print available sizes as a table."""
     console.print()
     console.print("[bold]Available Sizes[/bold]")
@@ -272,7 +274,7 @@ def _print_sizes_table(sizes: list[dict[str, Any]]) -> None:
     console.print(table)
 
 
-def _print_alternatives_table(alternatives: list[dict[str, Any]]) -> None:
+def _print_alternatives_table(console: Console, alternatives: list[dict[str, Any]]) -> None:
     """Print alternative files as a table."""
     console.print()
     console.print("[bold]Alternative Files[/bold]")
@@ -296,7 +298,7 @@ def _print_alternatives_table(alternatives: list[dict[str, Any]]) -> None:
     console.print(table)
 
 
-def _print_collections_table(collections: list[dict[str, Any]]) -> None:
+def _print_collections_table(console: Console, collections: list[dict[str, Any]]) -> None:
     """Print collections as a table."""
     console.print()
     console.print("[bold]Collections[/bold]")
@@ -327,17 +329,3 @@ def _format_file_size(size_bytes: int) -> str:
         return f"{size_bytes / (1024 * 1024):.1f} MB"
     else:
         return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
-
-
-def _handle_error(
-    ctx: click.Context,
-    json_output: bool,
-    message: str,
-    error_type: str = "Error",
-) -> None:
-    """Handle and display an error."""
-    if json_output:
-        click.echo(json.dumps({"status": "error", "message": message}))
-    else:
-        console.print(f"[red]{error_type}:[/red] {message}")
-    ctx.exit(1)
