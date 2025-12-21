@@ -5,6 +5,7 @@ import click
 from resourcespace_cli import __version__
 from resourcespace_cli.commands.collections import collections
 from resourcespace_cli.commands.config import config
+from resourcespace_cli.commands.search import search
 from resourcespace_cli.commands.types import types
 
 
@@ -21,6 +22,7 @@ def main(ctx: click.Context, json_output: bool) -> None:
 # Register command groups
 main.add_command(collections)
 main.add_command(config)
+main.add_command(search)
 main.add_command(types)
 
 
