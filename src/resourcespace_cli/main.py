@@ -9,6 +9,7 @@ from resourcespace_cli.commands.download import download
 from resourcespace_cli.commands.info import info
 from resourcespace_cli.commands.search import search
 from resourcespace_cli.commands.types import types
+from resourcespace_cli.commands.upload import upload
 
 
 @click.group()
@@ -28,6 +29,7 @@ main.add_command(download)
 main.add_command(info)
 main.add_command(search)
 main.add_command(types)
+main.add_command(upload)
 
 
 if __name__ == "__main__":

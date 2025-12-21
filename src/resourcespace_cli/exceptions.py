@@ -23,3 +23,9 @@ class DownloadError(ResourceSpaceError):
     """Raised when a download operation fails."""
 
     pass
+
+
+class UploadError(ResourceSpaceError):
+    """Raised when an upload operation fails."""
+
+    pass

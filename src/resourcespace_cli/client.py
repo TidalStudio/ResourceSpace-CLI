@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
 from resourcespace_cli.config import Config
-from resourcespace_cli.exceptions import APIError, ConfigurationError, DownloadError
+from resourcespace_cli.exceptions import APIError, ConfigurationError, DownloadError, UploadError
 
 
 class ResourceSpaceClient:
@@ -124,6 +125,56 @@ class ResourceSpaceClient:
             ) from e
         except httpx.RequestError as e:
             raise DownloadError(f"Download failed: {e}") from e
+
+    def upload_file(
+        self,
+        resource_id: int,
+        filepath: Path,
+        *,
+        no_exif: bool = False,
+        revert: bool = False,
+    ) -> bool:
+        """Upload a file to an existing resource.
+
+        Args:
+            resource_id: The resource ID to upload to.
+            filepath: Path to the file to upload.
+            no_exif: If True, do not extract EXIF data.
+            revert: If True, revert to the original file.
+
+        Returns:
+            True if upload succeeded.
+
+        Raises:
+            UploadError: If the upload fails.
+        """
+        query = self._build_query(
+            "upload_file",
+            resource=resource_id,
+            no_exif="true" if no_exif else "false",
+            revert="true" if revert else "false",
+        )
+        sign = self._sign_query(query)
+        url = f"{self.api_url}?{query}&sign={sign}"
+
+        try:
+            with open(filepath, "rb") as f:
+                files = {"userfile": (filepath.name, f)}
+                response = self._client.post(url, files=files)
+                response.raise_for_status()
+
+                result = response.json()
+                if result is True or result == "true":
+                    return True
+                # API may return error message
+                raise UploadError(f"Upload failed: {result}")
+
+        except httpx.HTTPStatusError as e:
+            raise UploadError(f"Upload failed: HTTP {e.response.status_code}") from e
+        except httpx.RequestError as e:
+            raise UploadError(f"Upload failed: {e}") from e
+        except OSError as e:
+            raise UploadError(f"Cannot read file '{filepath}': {e}") from e
 
     def close(self) -> None:
         """Close the HTTP client."""
