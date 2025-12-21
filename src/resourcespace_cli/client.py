@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
 from resourcespace_cli.config import Config
-from resourcespace_cli.exceptions import APIError, ConfigurationError
+from resourcespace_cli.exceptions import APIError, ConfigurationError, DownloadError
 
 
 class ResourceSpaceClient:
@@ -94,6 +95,34 @@ class ResourceSpaceClient:
             List of collection dictionaries with ref, name, and count fields.
         """
         return self.call("get_user_collections")
+
+    def download_stream(self, url: str) -> Iterator[tuple[bytes, int | None]]:
+        """Stream download content from a URL.
+
+        Args:
+            url: The URL to download from.
+
+        Yields:
+            Tuple of (chunk_bytes, total_size_or_none).
+
+        Raises:
+            DownloadError: If the download fails.
+        """
+        try:
+            with self._client.stream("GET", url) as response:
+                response.raise_for_status()
+                total = response.headers.get("content-length")
+                total_size = int(total) if total else None
+
+                for chunk in response.iter_bytes(chunk_size=8192):
+                    yield chunk, total_size
+
+        except httpx.HTTPStatusError as e:
+            raise DownloadError(
+                f"Download failed: HTTP {e.response.status_code}"
+            ) from e
+        except httpx.RequestError as e:
+            raise DownloadError(f"Download failed: {e}") from e
 
     def close(self) -> None:
         """Close the HTTP client."""

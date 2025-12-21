@@ -17,3 +17,9 @@ class APIError(ResourceSpaceError):
     """Raised when the ResourceSpace API returns an error."""
 
     pass
+
+
+class DownloadError(ResourceSpaceError):
+    """Raised when a download operation fails."""
+
+    pass
