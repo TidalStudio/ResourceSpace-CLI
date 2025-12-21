@@ -42,4 +42,5 @@ def do_search(
     if collection is not None:
         params["archive"] = collection
 
-    return client.call("do_search", **params)
+    result: list[dict[str, Any]] = client.call("do_search", **params)
+    return result

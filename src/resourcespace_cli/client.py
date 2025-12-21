@@ -94,7 +94,8 @@ class ResourceSpaceClient:
         Returns:
             List of collection dictionaries with ref, name, and count fields.
         """
-        return self.call("get_user_collections")
+        result: list[dict[str, Any]] = self.call("get_user_collections")
+        return result
 
     def download_stream(self, url: str) -> Iterator[tuple[bytes, int | None]]:
         """Stream download content from a URL.

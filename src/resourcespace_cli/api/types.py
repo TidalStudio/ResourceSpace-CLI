@@ -17,4 +17,5 @@ def get_resource_types(client: ResourceSpaceClient) -> list[dict[str, Any]]:
     Returns:
         A list of resource type dictionaries containing type information.
     """
-    return client.call("get_resource_types")
+    result: list[dict[str, Any]] = client.call("get_resource_types")
+    return result
