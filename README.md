@@ -92,7 +92,3 @@ Use `rs config set` commands for easy setup, or create a `.env` file manually.
 - [Common Workflows](docs/workflows.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Development Guide](docs/development.md)
-
-## License
-
-MIT License - see [LICENSE](LICENSE) for details.
