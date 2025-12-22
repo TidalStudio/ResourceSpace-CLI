@@ -32,6 +32,14 @@ class SearchQueryInput(BaseModel):
         return v
 
 
+class CollectionShowInput(BaseModel):
+    """Validates collection show command input."""
+
+    collection_id: Annotated[int, Field(ge=1, description="Collection ID must be positive")]
+    page: Annotated[int, Field(ge=1)] = 1
+    limit: Annotated[int, Field(ge=1, le=1000)] = 20
+
+
 class DownloadInput(BaseModel):
     """Validates download command input."""
 
@@ -201,6 +209,36 @@ def validate_search_query(
             limit=limit,
             resource_type=resource_type,
             collection_id=collection_id,
+        )
+    except Exception as e:
+        raise ValidationError(_extract_error_message(e)) from e
+
+
+def validate_collection_show(
+    collection_id: int,
+    page: int = 1,
+    limit: int = 20,
+) -> CollectionShowInput:
+    """Validate collection show command parameters.
+
+    Args:
+        collection_id: The collection ID to show.
+        page: Page number (1-indexed).
+        limit: Results per page.
+
+    Returns:
+        Validated CollectionShowInput.
+
+    Raises:
+        ValidationError: If any parameter is invalid.
+    """
+    from resourcespace_cli.exceptions import ValidationError
+
+    try:
+        return CollectionShowInput(
+            collection_id=collection_id,
+            page=page,
+            limit=limit,
         )
     except Exception as e:
         raise ValidationError(_extract_error_message(e)) from e

@@ -94,6 +94,17 @@ rs collections list              # Table output
 rs --json collections list       # JSON output
 ```
 
+#### Show Collection Resources
+```bash
+rs collections show 1                          # Show resources in collection 1
+rs collections show 1 --page 2 --limit 50      # With pagination
+rs --json collections show 1                   # JSON output
+```
+
+**Options:**
+- `--page PAGE` - Page number (default: 1)
+- `--limit LIMIT` - Results per page (default: 20, max: 1000)
+
 #### List Resource Types
 ```bash
 rs types list                    # Table output

@@ -221,7 +221,7 @@ class TestGetConfigValue:
         value = get_config_value("RESOURCESPACE_API_URL")
         assert value == "https://example.com/api"
 
-    def test_get_missing_value(self, temp_env_file: Path, clean_env: None) -> None:
+    def test_get_missing_value(self, clean_env: None, temp_env_file: Path) -> None:
         """Test getting a missing configuration value returns None."""
         value = get_config_value("RESOURCESPACE_API_KEY")
         assert value is None

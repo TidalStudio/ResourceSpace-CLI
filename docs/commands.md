@@ -182,6 +182,45 @@ rs collections list
 rs --json collections list | jq '.[].name'
 ```
 
+### rs collections show
+
+Display resources within a specific collection.
+
+```bash
+rs collections show <COLLECTION_ID> [OPTIONS]
+```
+
+**Arguments:**
+- `COLLECTION_ID` (required) - Collection ID to display
+
+**Options:**
+- `--page PAGE` - Page number (default: 1, minimum: 1)
+- `--limit LIMIT` - Results per page (default: 20, maximum: 1000)
+
+**Output (default):**
+- Table with columns: ID, Title, Preview URL
+- Footer showing page number and result count
+
+**Output (JSON):**
+```json
+{
+  "status": "success",
+  "collection_id": 1,
+  "collection_name": "Nature Photos",
+  "resources": [...],
+  "count": 25,
+  "page": 1,
+  "limit": 20
+}
+```
+
+**Examples:**
+```bash
+rs collections show 1
+rs collections show 1 --page 2 --limit 50
+rs --json collections show 1 | jq '.resources[].ref'
+```
+
 ### rs types list
 
 List all available resource types.
