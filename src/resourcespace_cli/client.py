@@ -11,7 +11,13 @@ from urllib.parse import urlencode
 import httpx
 
 from resourcespace_cli.config import Config
-from resourcespace_cli.exceptions import APIError, ConfigurationError, DownloadError, UploadError
+from resourcespace_cli.exceptions import (
+    APIError,
+    ConfigurationError,
+    ConnectionError,
+    DownloadError,
+    UploadError,
+)
 
 
 class ResourceSpaceClient:
@@ -82,10 +88,23 @@ class ResourceSpaceClient:
             response = self._client.get(url)
             response.raise_for_status()
             return response.json()
+        except httpx.TimeoutException as e:
+            raise ConnectionError(
+                "Request timed out. The server may be slow or unreachable."
+            ) from e
+        except httpx.ConnectError as e:
+            raise ConnectionError(
+                f"Could not connect to {self.api_url}. "
+                "Please check your network connection and server URL."
+            ) from e
         except httpx.HTTPStatusError as e:
-            raise APIError(f"API request failed: {e.response.status_code}") from e
+            raise APIError(
+                f"API request failed: HTTP {e.response.status_code}",
+                status_code=e.response.status_code,
+                response_body=e.response.text[:500] if e.response.text else None,
+            ) from e
         except httpx.RequestError as e:
-            raise APIError(f"Request failed: {e}") from e
+            raise ConnectionError(f"Request failed: {e}") from e
         except ValueError as e:
             raise APIError(f"Invalid JSON response: {e}") from e
 
@@ -119,12 +138,21 @@ class ResourceSpaceClient:
                 for chunk in response.iter_bytes(chunk_size=8192):
                     yield chunk, total_size
 
+        except httpx.TimeoutException as e:
+            raise ConnectionError(
+                "Download timed out. The server may be slow or unreachable."
+            ) from e
+        except httpx.ConnectError as e:
+            raise ConnectionError(
+                "Could not connect for download. "
+                "Please check your network connection."
+            ) from e
         except httpx.HTTPStatusError as e:
             raise DownloadError(
                 f"Download failed: HTTP {e.response.status_code}"
             ) from e
         except httpx.RequestError as e:
-            raise DownloadError(f"Download failed: {e}") from e
+            raise ConnectionError(f"Download failed: {e}") from e
 
     def upload_file(
         self,
@@ -169,10 +197,19 @@ class ResourceSpaceClient:
                 # API may return error message
                 raise UploadError(f"Upload failed: {result}")
 
+        except httpx.TimeoutException as e:
+            raise ConnectionError(
+                "Upload timed out. The server may be slow or unreachable."
+            ) from e
+        except httpx.ConnectError as e:
+            raise ConnectionError(
+                "Could not connect for upload. "
+                "Please check your network connection."
+            ) from e
         except httpx.HTTPStatusError as e:
             raise UploadError(f"Upload failed: HTTP {e.response.status_code}") from e
         except httpx.RequestError as e:
-            raise UploadError(f"Upload failed: {e}") from e
+            raise ConnectionError(f"Upload failed: {e}") from e
         except OSError as e:
             raise UploadError(f"Cannot read file '{filepath}': {e}") from e
 

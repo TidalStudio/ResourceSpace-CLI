@@ -11,8 +11,9 @@ from rich.table import Table
 from resourcespace_cli.api.search import do_search
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
-from resourcespace_cli.exceptions import APIError, ConfigurationError
-from resourcespace_cli.output import get_console, print_error
+from resourcespace_cli.output import get_console
+from resourcespace_cli.utils.errors import handle_exception
+from resourcespace_cli.utils.validation import validate_search_query
 
 
 @click.command()
@@ -65,20 +66,29 @@ def search(
     """
     json_output: bool = ctx.obj.get("json_output", False)
 
-    # Calculate offset from page number
-    offset = (page - 1) * limit
-
     try:
+        # Validate input before making API calls
+        validated = validate_search_query(
+            query=query,
+            page=page,
+            limit=limit,
+            resource_type=resource_type,
+            collection_id=collection,
+        )
+
+        # Calculate offset from page number
+        offset = (validated.page - 1) * validated.limit
+
         config = load_config()
 
         with ResourceSpaceClient(config) as client:
             results = do_search(
                 client,
-                query,
-                resource_type=resource_type,
-                collection=collection,
+                validated.query,
+                resource_type=validated.resource_type,
+                collection=validated.collection_id,
                 offset=offset,
-                limit=limit,
+                limit=validated.limit,
             )
 
         if json_output:
@@ -86,24 +96,20 @@ def search(
                 json.dumps(
                     {
                         "status": "success",
-                        "query": query,
+                        "query": validated.query,
                         "results": results,
                         "count": len(results),
-                        "page": page,
-                        "limit": limit,
+                        "page": validated.page,
+                        "limit": validated.limit,
                     },
                     indent=2,
                 )
             )
         else:
-            _print_search_results(ctx, results, query, page, limit)
+            _print_search_results(ctx, results, validated.query, validated.page, validated.limit)
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e))
-        ctx.exit(1)
-    except APIError as e:
-        print_error(ctx, str(e), "API Error")
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 def _print_search_results(

@@ -24,8 +24,9 @@ from resourcespace_cli.api.upload import (
 )
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
-from resourcespace_cli.exceptions import APIError, ConfigurationError, UploadError
-from resourcespace_cli.output import get_console, print_error
+from resourcespace_cli.output import get_console
+from resourcespace_cli.utils.errors import BatchResult, handle_exception
+from resourcespace_cli.utils.validation import validate_field_string, validate_upload_input
 
 
 def _parse_field(field_str: str) -> tuple[str, str]:
@@ -192,73 +193,64 @@ def upload(
         find . -name "*.jpg" | rs upload --stdin
     """
     json_output: bool = ctx.obj.get("json_output", False)
-
-    # Parse field options
-    parsed_fields: list[tuple[str, str]] = []
-    for field_str in fields:
-        try:
-            parsed_fields.append(_parse_field(field_str))
-        except click.BadParameter as e:
-            print_error(ctx, str(e))
-            return
-
-    # Expand file arguments
-    file_paths = _expand_files(files, use_stdin)
-
-    if not file_paths:
-        print_error(
-            ctx,
-            "No files specified. Provide file paths, glob patterns, or use --stdin.",
-        )
-        return
-
     console = get_console(ctx)
 
     try:
+        # Parse and validate field options
+        parsed_fields: list[tuple[str, str]] = []
+        for field_str in fields:
+            parsed_fields.append(validate_field_string(field_str))
+
+        # Expand file arguments
+        file_paths = _expand_files(files, use_stdin)
+
+        # Validate upload input
+        validated = validate_upload_input(
+            files=file_paths,
+            resource_type=resource_type,
+            collection_id=collection_id,
+            fields=parsed_fields,
+        )
+
         config = load_config()
 
         with ResourceSpaceClient(config) as client:
-            if len(file_paths) == 1:
+            if len(validated.files) == 1:
                 # Single file upload
                 result = _upload_single(
                     client,
-                    file_paths[0],
-                    resource_type,
-                    collection_id,
-                    parsed_fields,
+                    validated.files[0],
+                    validated.resource_type,
+                    validated.collection_id,
+                    validated.fields,
                 )
 
                 if json_output:
                     click.echo(json.dumps(result, indent=2))
                 else:
                     console.print(
-                        f"[green]Uploaded:[/green] {file_paths[0].name} → "
+                        f"[green]Uploaded:[/green] {validated.files[0].name} → "
                         f"Resource ID {result['resource_id']}"
                     )
             else:
                 # Batch upload
                 _upload_batch(
+                    ctx,
                     console,
                     client,
-                    file_paths,
-                    resource_type,
-                    collection_id,
-                    parsed_fields,
+                    validated.files,
+                    validated.resource_type,
+                    validated.collection_id,
+                    validated.fields,
                     json_output,
                 )
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e), "Configuration Error")
-        ctx.exit(1)
-    except APIError as e:
-        print_error(ctx, str(e), "API Error")
-        ctx.exit(1)
-    except UploadError as e:
-        print_error(ctx, str(e), "Upload Error")
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 def _upload_batch(
+    ctx: click.Context,
     console: Console,
     client: ResourceSpaceClient,
     file_paths: list[Path],
@@ -270,6 +262,7 @@ def _upload_batch(
     """Upload multiple files with progress display.
 
     Args:
+        ctx: Click context.
         console: Rich Console instance.
         client: ResourceSpace API client.
         file_paths: List of file paths to upload.
@@ -278,8 +271,7 @@ def _upload_batch(
         fields: List of (field_name, value) tuples.
         json_output: Whether to output JSON.
     """
-    uploaded: list[dict[str, Any]] = []
-    failed: list[dict[str, Any]] = []
+    batch_result = BatchResult()
 
     with Progress(
         TextColumn("[progress.description]{task.description}"),
@@ -301,30 +293,18 @@ def _upload_batch(
                     collection_id,
                     fields,
                 )
-                uploaded.append(result)
+                batch_result.add_success(result)
             except Exception as e:
-                failed.append({"file": str(filepath), "error": str(e)})
+                batch_result.add_failure(str(filepath), str(e))
 
             progress.update(task, advance=1)
 
     # Report results
     if json_output:
-        click.echo(
-            json.dumps(
-                {
-                    "status": "success",
-                    "uploaded": len(uploaded),
-                    "failed": len(failed),
-                    "files": uploaded,
-                    "errors": failed,
-                },
-                indent=2,
-            )
-        )
+        batch_result.output_json()
     else:
-        console.print()
-        console.print(f"[green]Uploaded:[/green] {len(uploaded)} file(s)")
-        if failed:
-            console.print(f"[red]Failed:[/red] {len(failed)} file(s)")
-            for err in failed:
-                console.print(f"  [dim]{err['file']}: {err['error']}[/dim]")
+        batch_result.print_summary(ctx, item_type="file")
+
+    # Exit with appropriate code based on results
+    if batch_result.all_failed:
+        ctx.exit(1)

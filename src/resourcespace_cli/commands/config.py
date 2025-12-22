@@ -17,8 +17,8 @@ from resourcespace_cli.config import (
     resolve_key_alias,
     set_config_value,
 )
-from resourcespace_cli.exceptions import ConfigurationError
-from resourcespace_cli.output import get_console, print_error
+from resourcespace_cli.output import get_console
+from resourcespace_cli.utils.errors import handle_exception
 
 
 @click.group()
@@ -62,9 +62,8 @@ def config_set(ctx: click.Context, key: str, value: str) -> None:
             console = get_console(ctx)
             console.print(f"[green]Successfully set[/green] [bold]{resolved_key}[/bold]")
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e))
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 @config.command("get")
@@ -137,9 +136,8 @@ def config_get(ctx: click.Context, key: str | None, show_values: bool) -> None:
                         "Set all values to use the CLI."
                     )
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e))
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 @config.command("clear")
@@ -167,9 +165,11 @@ def config_clear(
     json_output: bool = ctx.obj.get("json_output", False)
 
     if not key and not clear_all:
-        print_error(ctx, "Specify a KEY to clear, or use --all to clear all values")
-        ctx.exit(1)
-        return
+        from resourcespace_cli.exceptions import ValidationError
+
+        handle_exception(
+            ctx, ValidationError("Specify a KEY to clear, or use --all to clear all values")
+        )
 
     try:
         resolved_key: str | None = None
@@ -208,9 +208,8 @@ def config_clear(
             else:
                 console.print("[dim]No configuration values were set.[/dim]")
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e))
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 def _mask_value(key: str, value: str, show: bool) -> str:

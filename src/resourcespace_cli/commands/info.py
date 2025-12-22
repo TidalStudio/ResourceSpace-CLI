@@ -20,8 +20,10 @@ from resourcespace_cli.api.resources import (
 )
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
-from resourcespace_cli.exceptions import APIError, ConfigurationError
+from resourcespace_cli.exceptions import APIError
 from resourcespace_cli.output import get_console, print_error
+from resourcespace_cli.utils.errors import handle_exception
+from resourcespace_cli.utils.validation import validate_resource_id
 
 
 @click.command()
@@ -41,49 +43,52 @@ def info(ctx: click.Context, resource_id: int) -> None:
     json_output: bool = ctx.obj.get("json_output", False)
 
     try:
+        # Validate input
+        validated_id = validate_resource_id(resource_id)
+
         config = load_config()
 
         with ResourceSpaceClient(config) as client:
             # Fetch basic resource data
-            resource_data = get_resource_data(client, resource_id)
+            resource_data = get_resource_data(client, validated_id)
 
             if not resource_data:
-                print_error(ctx, f"Resource {resource_id} not found")
+                print_error(ctx, f"Resource {validated_id} not found")
                 return
 
             # Fetch field data for full metadata
             try:
-                field_data = get_resource_field_data(client, resource_id)
+                field_data = get_resource_field_data(client, validated_id)
             except APIError:
                 field_data = []
 
             # Fetch available sizes
             try:
-                sizes = get_resource_all_image_sizes(client, resource_id)
+                sizes = get_resource_all_image_sizes(client, validated_id)
             except APIError:
                 sizes = []
 
             # Fetch alternative files
             try:
-                alternatives = get_alternative_files(client, resource_id)
+                alternatives = get_alternative_files(client, validated_id)
             except APIError:
                 alternatives = []
 
             # Fetch collections containing this resource
             try:
-                collections = get_resource_collections(client, resource_id)
+                collections = get_resource_collections(client, validated_id)
             except APIError:
                 collections = []
 
             # Get preview URL
             try:
-                preview_url = get_resource_path(client, resource_id, size="pre")
+                preview_url = get_resource_path(client, validated_id, size="pre")
             except APIError:
                 preview_url = ""
 
         if json_output:
             _output_json(
-                resource_id,
+                validated_id,
                 resource_data,
                 field_data,
                 sizes,
@@ -95,7 +100,7 @@ def info(ctx: click.Context, resource_id: int) -> None:
             console = get_console(ctx)
             _print_resource_info(
                 console,
-                resource_id,
+                validated_id,
                 resource_data,
                 field_data,
                 sizes,
@@ -104,12 +109,8 @@ def info(ctx: click.Context, resource_id: int) -> None:
                 preview_url,
             )
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e), "Configuration Error")
-        ctx.exit(1)
-    except APIError as e:
-        print_error(ctx, str(e), "API Error")
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 def _output_json(

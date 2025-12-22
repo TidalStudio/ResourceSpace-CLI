@@ -23,14 +23,15 @@ from resourcespace_cli.api.resources import get_resource_data, get_resource_path
 from resourcespace_cli.api.search import do_search
 from resourcespace_cli.client import ResourceSpaceClient
 from resourcespace_cli.config import load_config
-from resourcespace_cli.exceptions import APIError, ConfigurationError, DownloadError
-from resourcespace_cli.output import get_console, print_error
+from resourcespace_cli.output import get_console
+from resourcespace_cli.utils.errors import BatchResult, handle_exception
 from resourcespace_cli.utils.files import (
     ensure_output_directory,
     extract_filename_from_url,
     resolve_filename_conflict,
     sanitize_filename,
 )
+from resourcespace_cli.utils.validation import validate_download_input
 
 
 @click.command()
@@ -77,49 +78,39 @@ def download(
         rs download --search "landscape" --output ./batch
     """
     json_output: bool = ctx.obj.get("json_output", False)
-
-    # Default output directory
-    if output_dir is None:
-        output_dir = Path.cwd()
-
-    # Validate arguments
-    if resource_id is None and search_query is None:
-        print_error(ctx, "Either RESOURCE_ID or --search is required.")
-        return
-
-    if resource_id is not None and search_query is not None:
-        print_error(ctx, "Cannot use both RESOURCE_ID and --search together.")
-        return
-
-    if stdout and search_query is not None:
-        print_error(ctx, "--stdout can only be used with single resource download.")
-        return
-
     console = get_console(ctx)
 
     try:
+        # Validate input before making API calls
+        validated = validate_download_input(
+            resource_id=resource_id,
+            search_query=search_query,
+            output_dir=output_dir,
+            stdout=stdout,
+        )
+
         config = load_config()
 
         with ResourceSpaceClient(config) as client:
-            if resource_id is not None:
+            if validated.resource_id is not None:
                 # Single resource download
                 _download_single(
-                    console, client, resource_id, output_dir, stdout, json_output
+                    console,
+                    client,
+                    validated.resource_id,
+                    validated.output_dir,
+                    validated.stdout,
+                    json_output,
                 )
             else:
                 # Batch download via search
-                assert search_query is not None  # Type narrowing
-                _download_batch(console, client, search_query, output_dir, json_output)
+                assert validated.search_query is not None  # Type narrowing
+                _download_batch(
+                    ctx, console, client, validated.search_query, validated.output_dir, json_output
+                )
 
-    except ConfigurationError as e:
-        print_error(ctx, str(e), "Configuration Error")
-        ctx.exit(1)
-    except APIError as e:
-        print_error(ctx, str(e), "API Error")
-        ctx.exit(1)
-    except DownloadError as e:
-        print_error(ctx, str(e), "Download Error")
-        ctx.exit(1)
+    except Exception as e:
+        handle_exception(ctx, e)
 
 
 def _download_single(
@@ -165,6 +156,7 @@ def _download_single(
 
 
 def _download_batch(
+    ctx: click.Context,
     console: Console,
     client: ResourceSpaceClient,
     search_query: str,
@@ -194,8 +186,7 @@ def _download_batch(
 
     ensure_output_directory(output_dir)
 
-    downloaded: list[dict[str, Any]] = []
-    failed: list[dict[str, Any]] = []
+    batch_result = BatchResult()
 
     with Progress(
         TextColumn("[progress.description]{task.description}"),
@@ -218,35 +209,24 @@ def _download_batch(
                 filepath = resolve_filename_conflict(output_dir, filename, res_id)
 
                 _download_file(client, download_url, filepath)
-                downloaded.append({"id": res_id, "file": str(filepath)})
+                batch_result.add_success({"id": res_id, "file": str(filepath)})
 
             except Exception as e:
-                failed.append({"id": res_id, "error": str(e)})
+                batch_result.add_failure(res_id, str(e))
 
             progress.update(task, advance=1)
 
     # Report results
     if json_output:
-        click.echo(
-            json.dumps(
-                {
-                    "status": "success",
-                    "query": search_query,
-                    "downloaded": len(downloaded),
-                    "failed": len(failed),
-                    "files": downloaded,
-                    "errors": failed,
-                },
-                indent=2,
-            )
-        )
+        output = batch_result.to_dict()
+        output["query"] = search_query
+        click.echo(json.dumps(output, indent=2))
     else:
-        console.print()
-        console.print(f"[green]Downloaded:[/green] {len(downloaded)} file(s)")
-        if failed:
-            console.print(f"[red]Failed:[/red] {len(failed)} file(s)")
-            for err in failed:
-                console.print(f"  [dim]ID {err['id']}: {err['error']}[/dim]")
+        batch_result.print_summary(ctx, item_type="file")
+
+    # Exit with appropriate code based on results
+    if batch_result.all_failed:
+        ctx.exit(1)
 
 
 def _get_filename(
